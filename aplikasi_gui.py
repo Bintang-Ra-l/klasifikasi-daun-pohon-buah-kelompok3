@@ -18,8 +18,8 @@ LOG_DIR = Path("logs")
 LOG_DIR.mkdir(exist_ok=True)
 LOG_FILE = LOG_DIR / "riwayat_prediksi.csv"
 
-AMBANG_YAKIN = 0.45
-AMBANG_Z_DRIFT = 3.0
+AMBANG_YAKIN = 0.60
+AMBANG_Z_DRIFT = 1.5
 
 
 def muat_paket_model():
@@ -34,10 +34,26 @@ def muat_paket_model():
         list(paket["X"]),
         list(paket["y"]),
         paket.get("metadata_v", {"mean_v": 128.0, "std_v": 40.0}),
+        paket.get("profil_ood", None),
     )
 
 
-MODEL, KELAS_LIST, X_DATA, Y_DATA, META_V = muat_paket_model()
+MODEL, KELAS_LIST, X_DATA, Y_DATA, META_V, PROFIL_OOD = muat_paket_model()
+
+
+def cek_di_luar_kelas(fitur_1d):
+    """Mengembalikan (apakah_asing, jarak_min, ambang_jarak) berdasarkan distribusi 6 kelas utama."""
+    if PROFIL_OOD is None or not PROFIL_OOD.get("pusat_kelas"):
+        return False, 0.0, 999.0
+    scaler = PROFIL_OOD["scaler"]
+    ambang = float(PROFIL_OOD["ambang_jarak"])
+    f_norm = scaler.transform(fitur_1d.reshape(1, -1))[0]
+    jarak_semua = [
+        float(np.linalg.norm(f_norm - pusat))
+        for pusat in PROFIL_OOD["pusat_kelas"].values()
+    ]
+    jarak_min = min(jarak_semua)
+    return jarak_min > ambang, jarak_min, ambang
 
 
 def catat_log(sumber, prediksi, keyakinan, latensi_ms, nilai_v, z_score, status_drift):
@@ -75,8 +91,8 @@ def bgr_ke_photoimage(img_bgr, max_w=220, max_h=190):
 def jalankan_aplikasi():
     root = tk.Tk()
     root.title("Klasifikasi Daun Pohon Buah - Kelompok 3")
-    root.geometry("980x660")
-    root.minsize(920, 620)
+    root.geometry("980x680")
+    root.minsize(920, 640)
 
     style = ttk.Style()
     if "vista" in style.theme_names():
@@ -97,7 +113,7 @@ def jalankan_aplikasi():
 
     ttk.Label(
         frame_atas,
-        text="Klasifikasi Daun Pohon Buah (SVM RBF)",
+        text="Klasifikasi Daun Pohon Buah (SVM RBF + Deteksi Tak Diketahui)",
         font=("Segoe UI", 12, "bold"),
     ).pack(side="left")
 
@@ -125,7 +141,6 @@ def jalankan_aplikasi():
     kolom_kanan.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
 
     # ==================== KOLOM KIRI ====================
-    # 1. Input & Pratinjau Citra
     grp_citra = ttk.LabelFrame(kolom_kiri, text="Input & Segmentasi Citra", padding=10)
     grp_citra.pack(fill="x", pady=(0, 8))
 
@@ -158,8 +173,7 @@ def jalankan_aplikasi():
     lbl_img_mask = ttk.Label(box_kanan, text="(Kosong)", anchor="center")
     lbl_img_mask.pack(fill="both", expand=True)
 
-    # 2. Nilai Ekstraksi Fitur
-    grp_fitur = ttk.LabelFrame(kolom_kiri, text="Ringkasan 14 Fitur Ekstraksi", padding=10)
+    grp_fitur = ttk.LabelFrame(kolom_kiri, text="Ringkasan 14 Fitur Ekstraksi & Jarak Kelas", padding=10)
     grp_fitur.pack(fill="x", pady=(0, 8))
 
     lbl_detail_fitur = ttk.Label(
@@ -167,14 +181,14 @@ def jalankan_aplikasi():
         text=(
             "Warna HSV   : -\n"
             "Bentuk      : -\n"
-            "Tekstur GLCM: -"
+            "Tekstur GLCM: -\n"
+            "Jarak Fitur : -"
         ),
         font=("Consolas", 9),
         justify="left",
     )
     lbl_detail_fitur.pack(anchor="w")
 
-    # 3. Manajemen Dataset & Latih Ulang
     grp_dataset = ttk.LabelFrame(kolom_kiri, text="Dataset & Pelatihan", padding=10)
     grp_dataset.pack(fill="both", expand=True)
 
@@ -202,11 +216,10 @@ def jalankan_aplikasi():
     perbarui_statistik_dataset()
 
     # ==================== KOLOM KANAN ====================
-    # 1. Hasil Prediksi & Probabilitas
     grp_hasil = ttk.LabelFrame(kolom_kanan, text="Hasil Klasifikasi", padding=10)
     grp_hasil.pack(fill="x", pady=(0, 8))
 
-    lbl_pred_utama = ttk.Label(grp_hasil, text="-", font=("Segoe UI", 13, "bold"))
+    lbl_pred_utama = ttk.Label(grp_hasil, text="-", font=("Segoe UI", 12, "bold"))
     lbl_pred_utama.pack(anchor="w")
 
     lbl_pred_sub = ttk.Label(
@@ -222,7 +235,7 @@ def jalankan_aplikasi():
     for k in KELAS_LIST:
         row = ttk.Frame(grp_hasil)
         row.pack(fill="x", pady=2)
-        lbl_k = ttk.Label(row, text=k.capitalize(), width=12)
+        lbl_k = ttk.Label(row, text=k.capitalize(), width=14)
         lbl_k.pack(side="left")
         pb = ttk.Progressbar(row, orient="horizontal", mode="determinate", maximum=100)
         pb.pack(side="left", fill="x", expand=True, padx=6)
@@ -230,28 +243,27 @@ def jalankan_aplikasi():
         lbl_pct.pack(side="right")
         bar_widgets.append((lbl_k, pb, lbl_pct))
 
-    # 2. Tambah ke Dataset jika Salah
     grp_koreksi = ttk.LabelFrame(kolom_kanan, text="Koreksi & Tambah ke Dataset", padding=10)
     grp_koreksi.pack(fill="x", pady=(0, 8))
 
     ttk.Label(
         grp_koreksi,
-        text="Jika hasil salah atau tak diketahui, pilih kelas yang benar lalu simpan:",
+        text="Simpan gambar uji ke folder kelas yang benar (atau 'tak_diketahui'):",
     ).pack(anchor="w", pady=(0, 6))
 
     row_simpan = ttk.Frame(grp_koreksi)
     row_simpan.pack(fill="x")
 
-    var_kelas_benar = tk.StringVar(value=KELAS_LIST[0] if KELAS_LIST else "")
+    opsi_koreksi = list(KELAS_LIST) + (["tak_diketahui"] if "tak_diketahui" not in KELAS_LIST else [])
+    var_kelas_benar = tk.StringVar(value=opsi_koreksi[0] if opsi_koreksi else "")
     combo_kelas = ttk.Combobox(
-        row_simpan, textvariable=var_kelas_benar, values=KELAS_LIST, state="readonly", width=18
+        row_simpan, textvariable=var_kelas_benar, values=opsi_koreksi, state="readonly", width=18
     )
     combo_kelas.pack(side="left", padx=(0, 8))
 
     btn_simpan_ds = ttk.Button(row_simpan, text="Simpan ke Dataset", state="disabled")
     btn_simpan_ds.pack(side="left")
 
-    # 3. Tabel Log Riwayat
     grp_log = ttk.LabelFrame(kolom_kanan, text="Riwayat Uji Terakhir", padding=10)
     grp_log.pack(fill="both", expand=True)
 
@@ -264,10 +276,10 @@ def jalankan_aplikasi():
     tree.heading("Cahaya", text="Cahaya")
 
     tree.column("Waktu", width=65, anchor="center")
-    tree.column("Sumber", width=110, anchor="w")
-    tree.column("Prediksi", width=140, anchor="w")
+    tree.column("Sumber", width=105, anchor="w")
+    tree.column("Prediksi", width=155, anchor="w")
     tree.column("Yakin", width=55, anchor="center")
-    tree.column("Cahaya", width=70, anchor="center")
+    tree.column("Cahaya", width=65, anchor="center")
     tree.pack(fill="both", expand=True)
 
     def muat_riwayat_log():
@@ -283,7 +295,7 @@ def jalankan_aplikasi():
             if r[0] == "Waktu":
                 continue
             jam = r[0].split(" ")[-1] if " " in r[0] else r[0]
-            sumber = r[1][:16] + ".." if len(r[1]) > 18 else r[1]
+            sumber = r[1][:15] + ".." if len(r[1]) > 17 else r[1]
             status_singkat = "DRIFT" if "DRIFT" in r[7] else "NORMAL"
             tree.insert("", "end", values=(jam, sumber, r[2], f"{r[3]}%", status_singkat))
 
@@ -298,24 +310,38 @@ def jalankan_aplikasi():
         prob = MODEL.predict_proba(fitur)[0]
         idx = int(np.argmax(prob))
         skor_max = float(prob[idx])
+        kelas_teratas = KELAS_LIST[idx]
         latensi_ms = (time.perf_counter() - t0) * 1000
 
         nilai_v = float(fitur_1d[2])
         z_score = (nilai_v - META_V["mean_v"]) / META_V["std_v"]
         drift_terdeteksi = abs(z_score) > AMBANG_Z_DRIFT
-        status_drift = "PERINGATAN DRIFT (|z|>3)" if drift_terdeteksi else "NORMAL"
+        status_drift = f"PERINGATAN DRIFT (|z|>{AMBANG_Z_DRIFT})" if drift_terdeteksi else "NORMAL"
 
-        if skor_max < AMBANG_YAKIN:
-            label_pred = f"TAK DIKETAHUI (Mirip {KELAS_LIST[idx]})"
+        di_luar_distribusi, jarak_min, ambang_jarak = cek_di_luar_kelas(fitur_1d)
+
+        # Logika gabungan kelas TAK DIKETAHUI (Out-of-Distribution / Keyakinan Rendah)
+        if kelas_teratas == "tak_diketahui":
+            label_pred = "TAK DIKETAHUI (Bukan 6 Kelas Utama)"
+            dikenal = False
+        elif di_luar_distribusi:
+            label_pred = f"TAK DIKETAHUI (Fitur Asing, d={jarak_min:.1f})"
+            dikenal = False
+        elif skor_max < AMBANG_YAKIN:
+            label_pred = f"TAK DIKETAHUI (Ragu: {kelas_teratas})"
             dikenal = False
         else:
-            label_pred = f"DAUN {KELAS_LIST[idx].upper()}"
+            label_pred = f"DAUN {kelas_teratas.upper()}"
             dikenal = True
 
         if simpan_log:
             catat_log(sumber_nama, label_pred, skor_max * 100, latensi_ms, nilai_v, z_score, status_drift)
 
-        return label_pred, skor_max * 100, latensi_ms, dikenal, nilai_v, z_score, drift_terdeteksi, prob, fitur_1d, idx
+        return (
+            label_pred, skor_max * 100, latensi_ms, dikenal,
+            nilai_v, z_score, drift_terdeteksi, prob, fitur_1d, idx,
+            jarak_min, ambang_jarak
+        )
 
     def pilih_file():
         path = filedialog.askopenfilename(
@@ -334,16 +360,17 @@ def jalankan_aplikasi():
         nama_file = state["path_file_aktif"].name
         lbl_nama_file.config(text=f"File: {nama_file}", foreground="#111111")
 
-        label_pred, persen, ms, dikenal, val_v, z_sc, is_drift, prob, fitur_1d, idx_top = prediksi_dari_frame(
-            img, sumber_nama=nama_file, simpan_log=True
-        )
+        (
+            label_pred, persen, ms, dikenal, val_v, z_sc,
+            is_drift, prob, fitur_1d, idx_top, jarak_min, ambang_jarak
+        ) = prediksi_dari_frame(img, sumber_nama=nama_file, simpan_log=True)
 
-        # Preview gambar & mask
         mask, kotak = cari_mask_dan_kotak(img)
         img_kontur = img.copy()
         if kotak is not None:
             kx, ky, kw, kh = kotak
-            cv2.rectangle(img_kontur, (kx, ky), (kx + kw, ky + kh), (0, 200, 0), 3)
+            warna_kotak = (0, 200, 0) if dikenal else (0, 120, 255)
+            cv2.rectangle(img_kontur, (kx, ky), (kx + kw, ky + kh), warna_kotak, 3)
 
         mask_bgr = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
         state["photo_asli"] = bgr_ke_photoimage(img_kontur)
@@ -354,16 +381,16 @@ def jalankan_aplikasi():
         if state["photo_mask"]:
             lbl_img_mask.config(image=state["photo_mask"], text="")
 
-        # Detail 14 fitur
+        status_jarak = "ASING" if jarak_min > ambang_jarak else "Cocok"
         lbl_detail_fitur.config(
             text=(
                 f"Warna HSV   : H={fitur_1d[0]:.1f}, S={fitur_1d[1]:.1f}, V={fitur_1d[2]:.1f}\n"
                 f"Bentuk      : Circ={fitur_1d[6]:.3f}, Aspect={fitur_1d[7]:.2f}, Solid={fitur_1d[8]:.3f}\n"
-                f"Tekstur GLCM: Contrast={fitur_1d[10]:.1f}, Homog={fitur_1d[12]:.3f}, Energy={fitur_1d[11]:.3f}"
+                f"Tekstur GLCM: Contrast={fitur_1d[10]:.1f}, Homog={fitur_1d[12]:.3f}, Energy={fitur_1d[11]:.3f}\n"
+                f"Jarak Kelas : {jarak_min:.2f} / batas {ambang_jarak:.2f} ({status_jarak})"
             )
         )
 
-        # Hasil klasifikasi
         warna_hasil = "#B00020" if (not dikenal or is_drift) else "#0B6623"
         status_cahaya = f"DRIFT (z={z_sc:.2f})" if is_drift else f"Normal (z={z_sc:.2f})"
 
@@ -372,6 +399,8 @@ def jalankan_aplikasi():
 
         urutan = np.argsort(prob)[::-1]
         for rank, idx_k in enumerate(urutan):
+            if rank >= len(bar_widgets):
+                break
             lbl_k, pb, lbl_pct = bar_widgets[rank]
             nilai_p = float(prob[idx_k]) * 100
             lbl_k.config(
@@ -381,7 +410,7 @@ def jalankan_aplikasi():
             pb.config(value=nilai_p)
             lbl_pct.config(text=f"{nilai_p:.1f}%")
 
-        var_kelas_benar.set(KELAS_LIST[idx_top])
+        var_kelas_benar.set("tak_diketahui" if not dikenal else KELAS_LIST[idx_top])
         btn_simpan_ds.config(state="normal")
         muat_riwayat_log()
 
@@ -410,17 +439,17 @@ def jalankan_aplikasi():
         )
 
     def proses_retrain_thread():
-        global MODEL, KELAS_LIST, X_DATA, Y_DATA, META_V
+        global MODEL, KELAS_LIST, X_DATA, Y_DATA, META_V, PROFIL_OOD
         if state["sedang_training"]:
             return
         state["sedang_training"] = True
         btn_retrain.config(state="disabled", text="Sedang melatih...")
 
         def worker():
-            global MODEL, KELAS_LIST, X_DATA, Y_DATA, META_V
+            global MODEL, KELAS_LIST, X_DATA, Y_DATA, META_V, PROFIL_OOD
             try:
                 jalankan_pelatihan()
-                MODEL, KELAS_LIST, X_DATA, Y_DATA, META_V = muat_paket_model()
+                MODEL, KELAS_LIST, X_DATA, Y_DATA, META_V, PROFIL_OOD = muat_paket_model()
                 root.after(0, lambda: selesai_retrain(True, None))
             except Exception as err:
                 root.after(0, lambda: selesai_retrain(False, str(err)))
@@ -430,7 +459,8 @@ def jalankan_aplikasi():
             btn_retrain.config(state="normal", text="Latih Ulang Model (latih.py)")
             if sukses:
                 lbl_info_model.config(text=f"Kelas: {len(KELAS_LIST)} | Data Latih: {len(X_DATA)} citra")
-                combo_kelas.config(values=KELAS_LIST)
+                opsi_baru = list(KELAS_LIST) + (["tak_diketahui"] if "tak_diketahui" not in KELAS_LIST else [])
+                combo_kelas.config(values=opsi_baru)
                 perbarui_statistik_dataset()
                 messagebox.showinfo("Selesai", f"Model selesai dilatih ulang ({len(X_DATA)} citra).")
             else:
@@ -479,7 +509,7 @@ def jalankan_aplikasi():
                     if perlu_log:
                         waktu_log_terakhir = sekarang
 
-                    label_pred, persen, ms, dikenal, val_v, z_sc, is_drift, _, _, _ = prediksi_dari_frame(
+                    label_pred, persen, ms, dikenal, val_v, z_sc, is_drift, _, _, _, _, _ = prediksi_dari_frame(
                         area_roi, sumber_nama="Webcam_Live", simpan_log=perlu_log
                     )
 
@@ -491,12 +521,12 @@ def jalankan_aplikasi():
                     warna_bg = (0, 0, 180) if is_drift else ((0, 170, 0) if dikenal else (0, 100, 220))
 
                     cv2.rectangle(tampilan, (x, y), (x + w, y + h), warna_box, 3)
-                    (tw, th), _ = cv2.getTextSize(label_teks, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+                    (tw, th), _ = cv2.getTextSize(label_teks, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
                     y_teks_atas = min(h_f - th - 35, y + h + 5)
                     cv2.rectangle(tampilan, (x, y_teks_atas), (x + tw + 12, y_teks_atas + th + 10), warna_bg, -1)
                     cv2.putText(
                         tampilan, label_teks, (x + 6, y_teks_atas + th + 4),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2
                     )
 
             cv2.rectangle(tampilan, (0, h_f - 28), (w_f, h_f), (30, 30, 30), -1)
@@ -521,6 +551,7 @@ def jalankan_aplikasi():
                         "X": np.array(X_DATA),
                         "y": np.array(Y_DATA),
                         "metadata_v": META_V,
+                        "profil_ood": PROFIL_OOD,
                     }, MODEL_PATH)
                     lbl_info_model.config(text=f"Kelas: {len(KELAS_LIST)} | Data Latih: {len(X_DATA)} citra")
                     print(f"[KALIBRASI] 1 sampel webcam '{KELAS_LIST[idx_kelas]}' ditambahkan & SVM diperbarui!")

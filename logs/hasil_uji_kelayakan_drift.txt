@@ -1,0 +1,26 @@
+=================================================================
+LAPORAN PENGUJIAN KUALITAS, LATENSI, DRIFT & ADAPTASI
+=================================================================
+
+[1] KELAYAKAN PERANGKAT TARGET (WINDOWS / RAM 8 GB)
+  - Ukuran Artefak Model : 138.76 KB (0.14 MB)
+  - Latensi Inferensi p50: 5.06 ms
+  - Latensi Inferensi p95: 6.12 ms
+  - Memori RSS Puncak    : 157.90 MB
+
+[2] UJI KONSISTENSI ROUND-TRIP (EKSPERIMEN VS GUI)
+  - Total Sampel Diuji   : 92 citra
+  - Tingkat Kesesuaian   : 100.00%
+
+[3] SIMULASI DRIFT PENCAHAYAAN (REDUKSI KECERAHAN 45%)
+  - Rata-rata V Normal   : 107.17 (Std=27.19)
+  - Rata-rata Z-Score    : -1.36 (Min=-2.66, Max=0.16)
+  - Peringatan |z| > 3   : 0.0% citra terdeteksi drift
+  - Performa Normal      : Akurasi = 95.65% | Macro F1 = 95.71%
+  - Performa saat Drift  : Akurasi = 32.61% | Macro F1 = 20.30%
+
+[4] EVALUASI ADAPTASI MODEL PADA ALIRAN DRIFT BERIKUTNYA
+  - Model Statis (Tanpa Adaptasi) : Akurasi = 32.61% | Macro F1 = 20.30%
+  - Model Adaptif (Setelah Update): Akurasi = 80.43% | Macro F1 = 80.87%
+  - Peningkatan Macro F1-Score    : +60.56%
+=================================================================

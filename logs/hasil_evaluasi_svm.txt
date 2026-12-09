@@ -1,0 +1,47 @@
+====================================================================
+LAPORAN TUNING, STUDI ABLASI & EVALUASI MODEL SVM RBF
+====================================================================
+Total Citra: 459 | Latih: 367 | Uji: 92 | CV: 5-Fold
+
+[1] HASIL HYPERPARAMETER TUNING (5-FOLD CV)
+  - Parameter Terbaik   : {'svc__C': 50, 'svc__gamma': 0.1}
+  - Macro F1-Score CV   : 95.54%
+  - Waktu Pencarian     : 4.58 detik
+
+[2] STUDI ABLASI KONTRIBUSI FITUR (MENGGUNAKAN BEST PARAMS)
+  Kombinasi Fitur                    | Macro F1 CV  | Macro F1 Uji | Akurasi Uji
+  ---------------------------------------------------------------------------
+  Warna HSV Saja (6 fitur)           |      89.62% |      93.96% |     93.48%
+  Bentuk Saja (4 fitur)              |      60.38% |      62.35% |     63.04%
+  Tekstur GLCM Saja (4 fitur)        |      73.89% |      78.14% |     78.26%
+  Warna + Bentuk (10 fitur)          |      92.50% |      93.96% |     93.48%
+  Warna + Tekstur (10 fitur)         |      95.22% |      94.90% |     94.57%
+  Bentuk + Tekstur (8 fitur)         |      79.35% |      81.58% |     81.52%
+  Gabungan Semua Fitur (14 fitur)    |      95.54% |      95.06% |     94.57%
+
+[3] PERFORMA AKHIR MODEL SVM RBF (14 FITUR) PADA DATA UJI
+  - Akurasi Uji        : 94.57%
+  - Macro F1-Score Uji : 95.06%
+
+              precision    recall  f1-score   support
+
+       jambu       0.93      0.93      0.93        14
+       jeruk       1.00      1.00      1.00        14
+      kelapa       0.88      0.95      0.91        22
+  kelengkeng       0.93      0.87      0.90        15
+      nangka       1.00      0.93      0.97        15
+        sawo       1.00      1.00      1.00        12
+
+    accuracy                           0.95        92
+   macro avg       0.96      0.95      0.95        92
+weighted avg       0.95      0.95      0.95        92
+
+[4] CONFUSION MATRIX DATA UJI
+                 Pred_jambu  Pred_jeruk  Pred_kelapa  Pred_kelengkeng  Pred_nangka  Pred_sawo
+Asli_jambu               13           0            1                0            0          0
+Asli_jeruk                0          14            0                0            0          0
+Asli_kelapa               1           0           21                0            0          0
+Asli_kelengkeng           0           0            2               13            0          0
+Asli_nangka               0           0            0                1           14          0
+Asli_sawo                 0           0            0                0            0         12
+====================================================================

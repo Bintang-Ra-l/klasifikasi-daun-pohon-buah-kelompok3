@@ -1,0 +1,7 @@
+,Pred_jambu,Pred_jeruk,Pred_kelapa,Pred_kelengkeng,Pred_nangka,Pred_sawo
+Asli_jambu,13,0,1,0,0,0
+Asli_jeruk,0,14,0,0,0,0
+Asli_kelapa,1,0,21,0,0,0
+Asli_kelengkeng,0,0,2,13,0,0
+Asli_nangka,0,0,0,1,14,0
+Asli_sawo,0,0,0,0,0,12

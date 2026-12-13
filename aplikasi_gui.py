@@ -9,6 +9,7 @@ from tkinter import filedialog, messagebox, ttk
 import cv2
 import joblib
 import numpy as np
+from PIL import Image, ImageGrab
 from praproses import cari_mask_dan_kotak, ekstrak_14_fitur
 from latih import jalankan_pelatihan
 
@@ -17,6 +18,7 @@ DATASET_DIR = Path("dataset")
 LOG_DIR = Path("logs")
 LOG_DIR.mkdir(exist_ok=True)
 LOG_FILE = LOG_DIR / "riwayat_prediksi.csv"
+CLIPBOARD_TEMP = LOG_DIR / "clipboard_temp.png"
 
 AMBANG_YAKIN = 0.60
 AMBANG_Z_DRIFT = 1.5
@@ -150,10 +152,13 @@ def jalankan_aplikasi():
     btn_upload = ttk.Button(bar_tombol, text="Pilih Foto Daun...")
     btn_upload.pack(side="left", padx=(0, 6))
 
+    btn_paste = ttk.Button(bar_tombol, text="Tempel (Ctrl+V)")
+    btn_paste.pack(side="left", padx=(0, 6))
+
     btn_cam = ttk.Button(bar_tombol, text="Buka Kamera Live")
     btn_cam.pack(side="left")
 
-    lbl_nama_file = ttk.Label(grp_citra, text="File: belum ada gambar dipilih", foreground="#555555")
+    lbl_nama_file = ttk.Label(grp_citra, text="File: belum ada gambar (Pilih file atau Ctrl+V)", foreground="#555555")
     lbl_nama_file.pack(anchor="w", pady=(0, 8))
 
     frame_gambar = ttk.Frame(grp_citra)
@@ -343,21 +348,8 @@ def jalankan_aplikasi():
             jarak_min, ambang_jarak
         )
 
-    def pilih_file():
-        path = filedialog.askopenfilename(
-            title="Pilih Gambar Daun",
-            filetypes=[("Image files", "*.jpg *.jpeg *.png *.bmp")],
-        )
-        if not path:
-            return
-
-        img = cv2.imread(path)
-        if img is None:
-            messagebox.showerror("Error", "Gagal membaca file gambar.")
-            return
-
-        state["path_file_aktif"] = Path(path)
-        nama_file = state["path_file_aktif"].name
+    def tampilkan_hasil_gambar(img, nama_file, path_aktif):
+        state["path_file_aktif"] = path_aktif
         lbl_nama_file.config(text=f"File: {nama_file}", foreground="#111111")
 
         (
@@ -413,6 +405,59 @@ def jalankan_aplikasi():
         var_kelas_benar.set("tak_diketahui" if not dikenal else KELAS_LIST[idx_top])
         btn_simpan_ds.config(state="normal")
         muat_riwayat_log()
+
+    def pilih_file():
+        path = filedialog.askopenfilename(
+            title="Pilih Gambar Daun",
+            filetypes=[("Image files", "*.jpg *.jpeg *.png *.bmp")],
+        )
+        if not path:
+            return
+
+        img = cv2.imread(path)
+        if img is None:
+            messagebox.showerror("Error", "Gagal membaca file gambar.")
+            return
+
+        p = Path(path)
+        tampilkan_hasil_gambar(img, p.name, p)
+
+    def tempel_clipboard(event=None):
+        try:
+            clip = ImageGrab.grabclipboard()
+        except Exception as err:
+            messagebox.showerror("Error", f"Gagal membaca clipboard:\n{err}")
+            return
+
+        img_bgr = None
+        nama_sumber = "Clipboard_Paste.png"
+
+        if isinstance(clip, Image.Image):
+            if clip.mode in ("RGBA", "LA") or (clip.mode == "P" and "transparency" in clip.info):
+                rgba = clip.convert("RGBA")
+                latar = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                rgb = Image.alpha_composite(latar, rgba).convert("RGB")
+            else:
+                rgb = clip.convert("RGB")
+            img_bgr = cv2.cvtColor(np.array(rgb), cv2.COLOR_RGB2BGR)
+        elif isinstance(clip, list):
+            for item in clip:
+                p = Path(item)
+                if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp"):
+                    img_bgr = cv2.imread(str(p))
+                    if img_bgr is not None:
+                        nama_sumber = p.name
+                        break
+
+        if img_bgr is None:
+            messagebox.showwarning(
+                "Clipboard Kosong",
+                "Tidak ada gambar di clipboard.\nKlik kanan gambar di internet -> 'Copy image', lalu tekan Ctrl+V."
+            )
+            return
+
+        cv2.imwrite(str(CLIPBOARD_TEMP), img_bgr)
+        tampilkan_hasil_gambar(img_bgr, nama_sumber, CLIPBOARD_TEMP)
 
     def simpan_ke_dataset():
         src_path = state["path_file_aktif"]
@@ -561,9 +606,13 @@ def jalankan_aplikasi():
         muat_riwayat_log()
 
     btn_upload.config(command=pilih_file)
+    btn_paste.config(command=tempel_clipboard)
     btn_cam.config(command=buka_kamera_realtime)
     btn_simpan_ds.config(command=simpan_ke_dataset)
     btn_retrain.config(command=proses_retrain_thread)
+
+    root.bind("<Control-v>", tempel_clipboard)
+    root.bind("<Control-V>", tempel_clipboard)
 
     root.mainloop()
 

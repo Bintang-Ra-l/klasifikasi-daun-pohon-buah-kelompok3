@@ -1,47 +1,47 @@
 ====================================================================
 LAPORAN TUNING, STUDI ABLASI & EVALUASI MODEL SVM RBF
 ====================================================================
-Total Citra: 459 | Latih: 367 | Uji: 92 | CV: 5-Fold
+Total Citra: 432 | Latih: 345 | Uji: 87 | CV: 5-Fold
 
 [1] HASIL HYPERPARAMETER TUNING (5-FOLD CV)
-  - Parameter Terbaik   : {'svc__C': 50, 'svc__gamma': 0.1}
-  - Macro F1-Score CV   : 95.54%
-  - Waktu Pencarian     : 4.58 detik
+  - Parameter Terbaik   : {'svc__C': 100, 'svc__gamma': 0.1}
+  - Macro F1-Score CV   : 83.72%
+  - Waktu Pencarian     : 5.92 detik
 
 [2] STUDI ABLASI KONTRIBUSI FITUR (MENGGUNAKAN BEST PARAMS)
   Kombinasi Fitur                    | Macro F1 CV  | Macro F1 Uji | Akurasi Uji
   ---------------------------------------------------------------------------
-  Warna HSV Saja (6 fitur)           |      89.62% |      93.96% |     93.48%
-  Bentuk Saja (4 fitur)              |      60.38% |      62.35% |     63.04%
-  Tekstur GLCM Saja (4 fitur)        |      73.89% |      78.14% |     78.26%
-  Warna + Bentuk (10 fitur)          |      92.50% |      93.96% |     93.48%
-  Warna + Tekstur (10 fitur)         |      95.22% |      94.90% |     94.57%
-  Bentuk + Tekstur (8 fitur)         |      79.35% |      81.58% |     81.52%
-  Gabungan Semua Fitur (14 fitur)    |      95.54% |      95.06% |     94.57%
+  Warna HSV Saja (6 fitur)           |      82.36% |      78.37% |     80.46%
+  Bentuk Saja (4 fitur)              |      59.48% |      50.07% |     56.32%
+  Tekstur GLCM Saja (4 fitur)        |      66.99% |      69.27% |     72.41%
+  Warna + Bentuk (10 fitur)          |      81.93% |      81.62% |     83.91%
+  Warna + Tekstur (10 fitur)         |      82.54% |      83.50% |     85.06%
+  Bentuk + Tekstur (8 fitur)         |      75.42% |      69.54% |     72.41%
+  Gabungan Semua Fitur (14 fitur)    |      83.72% |      82.19% |     83.91%
 
 [3] PERFORMA AKHIR MODEL SVM RBF (14 FITUR) PADA DATA UJI
-  - Akurasi Uji        : 94.57%
-  - Macro F1-Score Uji : 95.06%
+  - Akurasi Uji        : 83.91%
+  - Macro F1-Score Uji : 82.19%
 
               precision    recall  f1-score   support
 
-       jambu       0.93      0.93      0.93        14
-       jeruk       1.00      1.00      1.00        14
-      kelapa       0.88      0.95      0.91        22
-  kelengkeng       0.93      0.87      0.90        15
-      nangka       1.00      0.93      0.97        15
-        sawo       1.00      1.00      1.00        12
+       jambu       1.00      0.92      0.96        13
+       jeruk       0.67      0.83      0.74        12
+      kelapa       0.88      1.00      0.94        23
+  kelengkeng       0.80      0.67      0.73        12
+      nangka       0.82      0.69      0.75        13
+        sawo       0.85      0.79      0.81        14
 
-    accuracy                           0.95        92
-   macro avg       0.96      0.95      0.95        92
-weighted avg       0.95      0.95      0.95        92
+    accuracy                           0.84        87
+   macro avg       0.84      0.82      0.82        87
+weighted avg       0.84      0.84      0.84        87
 
 [4] CONFUSION MATRIX DATA UJI
                  Pred_jambu  Pred_jeruk  Pred_kelapa  Pred_kelengkeng  Pred_nangka  Pred_sawo
-Asli_jambu               13           0            1                0            0          0
-Asli_jeruk                0          14            0                0            0          0
-Asli_kelapa               1           0           21                0            0          0
-Asli_kelengkeng           0           0            2               13            0          0
-Asli_nangka               0           0            0                1           14          0
-Asli_sawo                 0           0            0                0            0         12
+Asli_jambu               12           0            0                1            0          0
+Asli_jeruk                0          10            2                0            0          0
+Asli_kelapa               0           0           23                0            0          0
+Asli_kelengkeng           0           2            0                8            1          1
+Asli_nangka               0           2            0                1            9          1
+Asli_sawo                 0           1            1                0            1         11
 ====================================================================
